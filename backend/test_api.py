@@ -21,6 +21,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from backend import api
+from computer_vision import live_frame_store
 from computer_vision.live_frame_store import LiveFrameStore
 
 
@@ -177,6 +178,27 @@ class TestVehicleAnalyticsApi(unittest.TestCase):
 
 
 class TestLiveVideoStreamEndpoints(unittest.TestCase):
+    def test_frame_store_retries_transient_windows_file_lock(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            target = Path(tmpdir) / "status.json"
+            target.write_bytes(b"old")
+            real_replace = live_frame_store.os.replace
+            lock_until = time.monotonic() + 0.06
+
+            def _replace_after_lock_releases(source, destination) -> None:
+                if time.monotonic() < lock_until:
+                    raise PermissionError("file is temporarily locked")
+                real_replace(source, destination)
+
+            with patch.object(
+                live_frame_store.os,
+                "replace",
+                side_effect=_replace_after_lock_releases,
+            ):
+                live_frame_store._atomic_write_bytes(target, b"new")
+
+            self.assertEqual(target.read_bytes(), b"new")
+
     def test_frame_store_rejects_stale_and_stopped_frames(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             store = LiveFrameStore(frame_dir=tmpdir)

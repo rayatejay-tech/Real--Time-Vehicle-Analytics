@@ -65,16 +65,16 @@ def resolve_live_frame_dir(frame_dir: str | Path | None = None) -> Path:
 def _atomic_write_bytes(target_path: Path, data: bytes) -> None:
     """Write bytes to a temp file and atomically replace target_path (Windows-safe)."""
     target_path.parent.mkdir(parents=True, exist_ok=True)
-    tmp_path = target_path.with_suffix(f"{target_path.suffix}.tmp")
+    tmp_path = target_path.with_name(f"{target_path.name}.{uuid4().hex}.tmp")
     tmp_path.write_bytes(data)
-    for attempt in range(4):
+    for attempt in range(10):
         try:
             os.replace(tmp_path, target_path)
             return
         except PermissionError:
-            if attempt == 3:
+            if attempt == 9:
                 raise
-            time.sleep(0.002)
+            time.sleep(min(0.01 * (2**attempt), 0.2))
 
 
 class LiveFrameStore:
